@@ -110,15 +110,49 @@ async def shuffle(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def revert(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_id = str(update.effective_chat.id)
+    conn = RATING_DB_POOL.getconn()
+    try:
+        previous = db.revert_last_game(conn, chat_id)
+    finally:
+        RATING_DB_POOL.putconn(conn)
+
+    if not previous:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text="Нет игр для отката",
+        )
+        return
+
+    ratings_list = [
+        (rating if rating is not None else 0.0, user_id)
+        for (user_id, rating) in previous.items()
+    ]
+    ratings_list.sort(reverse=True)
+
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text="\n".join(
+            (
+                f"{user_id} {math.floor(rating)}" if rating is not None else f"{user_id} удален"
+                for (rating, user_id) in ratings_list
+            )
+        ),
+    )
+
+
 if __name__ == "__main__":
     application = ApplicationBuilder().token(CONFIG.telegram.token).build()
 
     rating_handler = CommandHandler("rating", rating)
     score_handler = CommandHandler("score", score)
     shuffle_handler = CommandHandler("shuffle", shuffle)
+    revert_handler = CommandHandler("revert", revert)
 
     application.add_handler(rating_handler)
     application.add_handler(score_handler)
     application.add_handler(shuffle_handler)
+    application.add_handler(revert_handler)
 
     application.run_polling()
