@@ -3,7 +3,7 @@ import logging
 import random
 import uuid
 
-import psycopg2
+from psycopg2 import pool
 from telegram import Update
 from telegram.ext import (
     ApplicationBuilder,
@@ -18,7 +18,9 @@ import repository.db as db
 # TODO app context
 CONFIG = load_config("config.ini")
 
-RATING_DB_CONNECTION = psycopg2.connect(
+RATING_DB_POOL = pool.SimpleConnectionPool(
+    minconn=2,
+    maxconn=5,
     user=CONFIG.rating_db.user,
     password=CONFIG.rating_db.password,
     host=CONFIG.rating_db.host,
@@ -52,9 +54,11 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
     scores = parse_scores(context.args)
 
     game_id = str(uuid.uuid4())
-    ratings = db.get_ratings(RATING_DB_CONNECTION, chat_id, scores.keys())
+    conn = RATING_DB_POOL.getconn()
+    ratings = db.get_ratings(conn, chat_id, scores.keys())
     new_ratings = MultiEloRS().calc_ratings(scores, ratings)
-    db.save_game_results(RATING_DB_CONNECTION, chat_id, game_id, scores, new_ratings)
+    db.save_game_results(conn, chat_id, game_id, scores, new_ratings)
+    RATING_DB_POOL.putconn(conn)
 
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
@@ -69,8 +73,9 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def rating(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = str(update.effective_chat.id)
-    ratings = db.get_chat_ratings(RATING_DB_CONNECTION, chat_id)
-
+    conn = RATING_DB_POOL.getconn()
+    ratings = db.get_chat_ratings(conn, chat_id)
+    RATING_DB_POOL.putconn(conn)
     ratings_list = [(rating, user_id) for (user_id, rating) in ratings.items()]
     ratings_list.sort(reverse=True)
 
