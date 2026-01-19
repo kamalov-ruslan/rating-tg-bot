@@ -82,6 +82,14 @@ async def rating(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db_pool = context.application.bot_data.get("db_pool")
     ratings = db.with_pool(db_pool, db.get_chat_ratings, chat_id)
     ratings_list = [(rating, user_id) for (user_id, rating) in ratings.items()]
+
+    if len(ratings_list) == 0:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text="Нет актуальных рейтингов",
+        )
+        return
+
     ratings_list.sort(reverse=True)
 
     await context.bot.send_message(
@@ -214,12 +222,31 @@ async def revert(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def is_user_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Check if user is admin (either in config by username or chat admin)."""
+    user = update.effective_user
+    user_id = user.id
+    username = user.username.lower() if user.username else None
+    
+    # Check config admin_usernames
+    config_admin_usernames = context.application.bot_data.get("admin_usernames", [])
+    if username and username in config_admin_usernames:
+        return True
+    
+    # Check if user is chat admin/owner
+    chat_id = update.effective_chat.id
+    try:
+        chat_admins = await context.bot.get_chat_administrators(chat_id)
+        admin_user_ids = [admin.user.id for admin in chat_admins]
+        return user_id in admin_user_ids
+    except Exception:
+        # If we can't get admins (e.g., private chat), fall back to config only
+        return False
+
+
 async def end_season(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """End current season (admin only). Saves ratings and starts fresh."""
-    user_id = update.effective_user.id
-    admin_ids = context.application.bot_data.get("admin_ids", [])
-
-    if user_id not in admin_ids:
+    if not await is_user_admin(update, context):
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
             text="Только админ может завершить сезон",
@@ -323,7 +350,7 @@ if __name__ == "__main__":
 
     application = ApplicationBuilder().token(config.telegram.token).build()
     application.bot_data["db_pool"] = db_pool
-    application.bot_data["admin_ids"] = config.telegram.admin_ids
+    application.bot_data["admin_usernames"] = config.telegram.admin_usernames
 
     rating_handler = CommandHandler("rating", rating)
     score_handler = CommandHandler("score", score)

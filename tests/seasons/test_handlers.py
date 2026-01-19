@@ -24,29 +24,30 @@ class DummyBot:
 
 
 class DummyUser:
-    def __init__(self, user_id):
+    def __init__(self, user_id, username=None):
         self.id = user_id
+        self.username = username
 
 
 class DummyUpdate:
-    def __init__(self, chat_id, user_id=None):
+    def __init__(self, chat_id, user_id=None, username=None):
         self.effective_chat = types.SimpleNamespace(id=chat_id)
-        self.effective_user = DummyUser(user_id) if user_id else None
+        self.effective_user = DummyUser(user_id, username) if user_id else None
 
 
 class DummyApplication:
-    def __init__(self, db_pool, admin_ids=None):
+    def __init__(self, db_pool, admin_usernames=None):
         self.bot_data = {
             "db_pool": db_pool,
-            "admin_ids": admin_ids or [],
+            "admin_usernames": admin_usernames or [],
         }
 
 
 class DummyContext:
-    def __init__(self, bot, db_pool, args=None, admin_ids=None):
+    def __init__(self, bot, db_pool, args=None, admin_usernames=None):
         self.bot = bot
         self.args = args or []
-        self.application = DummyApplication(db_pool, admin_ids)
+        self.application = DummyApplication(db_pool, admin_usernames)
 
 
 class TestEndSeasonHandler:
@@ -59,8 +60,8 @@ class TestEndSeasonHandler:
         user_id = 111
 
         bot = DummyBot()
-        update = DummyUpdate(chat_id, user_id)
-        context = DummyContext(bot, migrated_db, admin_ids=[999])  # Different admin
+        update = DummyUpdate(chat_id, user_id, username="someuser")
+        context = DummyContext(bot, migrated_db, admin_usernames=["otheradmin"])  # Different admin
 
         await main.end_season(update, context)
 
@@ -78,8 +79,8 @@ class TestEndSeasonHandler:
         seed_games(migrated_db, group_id, 5)
 
         bot = DummyBot()
-        update = DummyUpdate(chat_id, user_id)
-        context = DummyContext(bot, migrated_db, admin_ids=[111])
+        update = DummyUpdate(chat_id, user_id, username="testadmin")
+        context = DummyContext(bot, migrated_db, admin_usernames=["testadmin"])
 
         await main.end_season(update, context)
 
@@ -97,8 +98,8 @@ class TestEndSeasonHandler:
         user_id = 111
 
         bot = DummyBot()
-        update = DummyUpdate(chat_id, user_id)
-        context = DummyContext(bot, migrated_db, admin_ids=[111])
+        update = DummyUpdate(chat_id, user_id, username="testadmin")
+        context = DummyContext(bot, migrated_db, admin_usernames=["testadmin"])
 
         await main.end_season(update, context)
 
@@ -135,8 +136,8 @@ class TestSeasonHandler:
 
         # End season as admin
         bot_admin = DummyBot()
-        update_admin = DummyUpdate(chat_id, user_id)
-        context_admin = DummyContext(bot_admin, migrated_db, admin_ids=[111])
+        update_admin = DummyUpdate(chat_id, user_id, username="testadmin")
+        context_admin = DummyContext(bot_admin, migrated_db, admin_usernames=["testadmin"])
         await main.end_season(update_admin, context_admin)
 
         # Query season
@@ -163,16 +164,16 @@ class TestSeasonHandler:
         seed_ratings(migrated_db, group_id, [("@alice", 1500.0)])
         seed_games(migrated_db, group_id, 2)
         bot1 = DummyBot()
-        update1 = DummyUpdate(chat_id, user_id)
-        context1 = DummyContext(bot1, migrated_db, admin_ids=[111])
+        update1 = DummyUpdate(chat_id, user_id, username="testadmin")
+        context1 = DummyContext(bot1, migrated_db, admin_usernames=["testadmin"])
         await main.end_season(update1, context1)
 
         # Create season 2
         seed_ratings(migrated_db, group_id, [("@bob", 1600.0)])
         seed_games(migrated_db, group_id, 4)
         bot2 = DummyBot()
-        update2 = DummyUpdate(chat_id, user_id)
-        context2 = DummyContext(bot2, migrated_db, admin_ids=[111])
+        update2 = DummyUpdate(chat_id, user_id, username="testadmin")
+        context2 = DummyContext(bot2, migrated_db, admin_usernames=["testadmin"])
         await main.end_season(update2, context2)
 
         # Query season 1 specifically
