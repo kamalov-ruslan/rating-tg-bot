@@ -5,4 +5,3 @@ USING (
     WHERE group_id = %s
 ) last
 WHERE r.group_id = %s AND r.created_at = last.ts
-
