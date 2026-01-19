@@ -29,7 +29,8 @@ class FakeCursor:
             self._participants = [("@a",), ("@b",)]
         elif q.startswith("select rating from rating.ratings_changelog"):
             # Simulate two rows: latest and previous
-            group_id, user_id = params
+            # Now takes 4 params: (group_id, user_id, season_number, season_number)
+            group_id, user_id, season_num1, season_num2 = params
             if user_id == "@a":
                 self._last_two = [(1550.0,), (1500.0,)]
             else:
@@ -74,7 +75,7 @@ def test_revert_last_game_happy_path(monkeypatch):
 
     monkeypatch.setattr(psycopg2.extras, "execute_values", fake_execute_values)
 
-    result = db.revert_last_game(conn, "group1")
+    result = db.revert_last_game(conn, "group1", season_number=None)
 
     # Should return previous ratings mapping for participants
     assert set(result.keys()) == {"@a", "@b"}

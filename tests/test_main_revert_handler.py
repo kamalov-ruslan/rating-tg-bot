@@ -36,8 +36,11 @@ async def test_revert_handler_no_games(monkeypatch):
     bot = DummyBot()
     update = DummyUpdate(123)
 
-    def fake_revert_last_game(conn, group_id):
+    def fake_revert_last_game(conn, group_id, season_number=None):
         return {}
+
+    def fake_get_latest_season(conn, group_id):
+        return None
 
     class DummyPool:
         def getconn(self):
@@ -48,6 +51,7 @@ async def test_revert_handler_no_games(monkeypatch):
 
     context = DummyContext(bot, DummyPool())
     monkeypatch.setattr(main.db, "revert_last_game", fake_revert_last_game)
+    monkeypatch.setattr(main.db, "get_latest_season", fake_get_latest_season)
 
     await main.revert(update, context)
 
@@ -60,8 +64,11 @@ async def test_revert_handler_with_result(monkeypatch):
     bot = DummyBot()
     update = DummyUpdate(123)
 
-    def fake_revert_last_game(conn, group_id):
+    def fake_revert_last_game(conn, group_id, season_number=None):
         return {"@a": 1500.0, "@b": None}
+
+    def fake_get_latest_season(conn, group_id):
+        return None
 
     class DummyPool:
         def getconn(self):
@@ -72,6 +79,7 @@ async def test_revert_handler_with_result(monkeypatch):
 
     context = DummyContext(bot, DummyPool())
     monkeypatch.setattr(main.db, "revert_last_game", fake_revert_last_game)
+    monkeypatch.setattr(main.db, "get_latest_season", fake_get_latest_season)
 
     await main.revert(update, context)
 
