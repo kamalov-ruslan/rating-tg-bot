@@ -15,6 +15,9 @@ GAMES_SQL = {
         "src/repository/sql/games/delete_game_scores.sql", "r"
     ).read(),
     "DELETE_GAME": open("src/repository/sql/games/delete_game.sql", "r").read(),
+    "RETRIEVE_CHAT_GAMES": open(
+        "src/repository/sql/games/retrieve_chat_games.sql", "r"
+    ).read(),
 }
 
 RATINGS_SQL = {
@@ -363,6 +366,27 @@ def get_season_results(
         rows = cursor.fetchall()
 
         return (games_count, {user_id: rating for (user_id, rating) in rows})
+
+
+def get_chat_games(
+    connection: psycopg2.extensions.connection,
+    group_id: str,
+    limit: int = 50,
+) -> list[dict]:
+    with connection.cursor() as cursor:
+        cursor.execute(GAMES_SQL["RETRIEVE_CHAT_GAMES"], (group_id, limit))
+        rows = cursor.fetchall()
+
+    result = []
+    for game_id, created_at, participants in rows:
+        result.append(
+            {
+                "game_id": game_id,
+                "created_at": created_at,
+                "participants": participants or [],
+            }
+        )
+    return result
 
 
 def with_pool(pool, operation, *args, **kwargs):

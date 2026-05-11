@@ -1,10 +1,10 @@
 import math
 import logging
+import os
 import random
-import uuid
 
 from psycopg2 import pool
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import (
     ApplicationBuilder,
     ContextTypes,
@@ -14,8 +14,8 @@ from telegram.ext import (
 
 from .config import load_config
 from . import constants
-from .rating_systems.multielo import MultiEloRS
 from .repository import db
+from .services import games as games_service
 
 
 logging.basicConfig(
@@ -49,28 +49,17 @@ async def score(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = str(update.effective_chat.id)
     scores = parse_scores(context.args)
 
-    game_id = str(uuid.uuid4())
     db_pool = context.application.bot_data.get("db_pool")
-    ratings = db.with_pool(db_pool, db.get_ratings, chat_id, scores.keys())
-    new_ratings = MultiEloRS().calc_ratings(scores, ratings)
+    result = games_service.create_game(db_pool, chat_id, scores)
 
-    # Changelog entries for the ongoing season are stored with season_number = NULL
-    # They get assigned a season_number when end_season is called
-    db.with_pool(
-        db_pool,
-        db.save_game_results,
-        chat_id,
-        game_id,
-        scores,
-        new_ratings,
-        season_number=None,
-    )
+    old_ratings = result["old_ratings"]
+    new_ratings = result["new_ratings"]
 
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text="\n".join(
             (
-                f"{user_id} {math.floor(ratings[user_id]) if user_id in ratings else '?'} -> {math.floor(rating)} ({math.floor(rating) - math.floor(ratings[user_id]) if user_id in ratings else '?'})"
+                f"{user_id} {math.floor(old_ratings[user_id]) if user_id in old_ratings else '?'} -> {math.floor(rating)} ({math.floor(rating) - math.floor(old_ratings[user_id]) if user_id in old_ratings else '?'})"
                 for (user_id, rating) in new_ratings.items()
             )
         ),
@@ -336,6 +325,29 @@ async def season(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def app_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Send a Web App button that opens the rating mini-app."""
+    webapp_url = context.application.bot_data.get("webapp_url", "")
+    if not webapp_url:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text="Web App не настроен. Установите WEBAPP_URL.",
+        )
+        return
+
+    chat_id = update.effective_chat.id
+    url = f"{webapp_url}?chat_id={chat_id}"
+
+    keyboard = InlineKeyboardMarkup(
+        [[InlineKeyboardButton("Открыть рейтинг 🏆", web_app=WebAppInfo(url=url))]]
+    )
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text="Нажмите кнопку, чтобы открыть Web App:",
+        reply_markup=keyboard,
+    )
+
+
 if __name__ == "__main__":
     config = load_config("config.ini")
     db_pool = pool.SimpleConnectionPool(
@@ -351,23 +363,16 @@ if __name__ == "__main__":
     application = ApplicationBuilder().token(config.telegram.token).build()
     application.bot_data["db_pool"] = db_pool
     application.bot_data["admin_usernames"] = config.telegram.admin_usernames
+    application.bot_data["webapp_url"] = os.environ.get("WEBAPP_URL", "")
 
-    rating_handler = CommandHandler("rating", rating)
-    score_handler = CommandHandler("score", score)
-    shuffle_handler = CommandHandler("shuffle", shuffle)
-    revert_handler = CommandHandler("revert", revert)
-    poll_handler = CommandHandler("poll", poll)
-    poll_answer_handler = PollAnswerHandler(on_poll_answer)
-    end_season_handler = CommandHandler("end_season", end_season)
-    season_handler = CommandHandler("season", season)
-
-    application.add_handler(rating_handler)
-    application.add_handler(score_handler)
-    application.add_handler(shuffle_handler)
-    application.add_handler(revert_handler)
-    application.add_handler(poll_handler)
-    application.add_handler(poll_answer_handler)
-    application.add_handler(end_season_handler)
-    application.add_handler(season_handler)
+    application.add_handler(CommandHandler("rating", rating))
+    application.add_handler(CommandHandler("score", score))
+    application.add_handler(CommandHandler("shuffle", shuffle))
+    application.add_handler(CommandHandler("revert", revert))
+    application.add_handler(CommandHandler("poll", poll))
+    application.add_handler(PollAnswerHandler(on_poll_answer))
+    application.add_handler(CommandHandler("end_season", end_season))
+    application.add_handler(CommandHandler("season", season))
+    application.add_handler(CommandHandler("app", app_command))
 
     application.run_polling()
